@@ -8,6 +8,7 @@ from typing import Literal
 from ..utils.env import get_custom_headers, is_env_ssl_verify
 from ..utils.oauth import (
     BYOAccessTokenOAuthConfig,
+    CookieConfig,
     OAuthConfig,
     get_oauth_config_from_env,
 )
@@ -20,15 +21,16 @@ class ConfluenceConfig:
 
     Handles authentication for Confluence Cloud and Server/Data Center:
     - Cloud: username/API token (basic auth) or OAuth 2.0 (3LO)
-    - Server/DC: personal access token or basic auth
+    - Server/DC: personal access token, basic auth, or cookie-based auth
     """
 
     url: str  # Base URL for Confluence
-    auth_type: Literal["basic", "pat", "oauth"]  # Authentication type
+    auth_type: Literal["basic", "pat", "oauth", "cookie"]  # Authentication type
     username: str | None = None  # Email or username
     api_token: str | None = None  # API token used as password
     personal_token: str | None = None  # Personal access token (Server/DC)
     oauth_config: OAuthConfig | BYOAccessTokenOAuthConfig | None = None
+    cookie_config: CookieConfig | None = None  # Cookie-based authentication
     ssl_verify: bool = True  # Whether to verify SSL certificates
     spaces_filter: str | None = None  # List of space keys to filter searches
     http_proxy: str | None = None  # HTTP proxy URL
@@ -85,9 +87,13 @@ class ConfluenceConfig:
         username = os.getenv("CONFLUENCE_USERNAME")
         api_token = os.getenv("CONFLUENCE_API_TOKEN")
         personal_token = os.getenv("CONFLUENCE_PERSONAL_TOKEN")
+        cookie_file = os.getenv("CONFLUENCE_COOKIE_FILE")
+        cookies_command = os.getenv("CONFLUENCE_COOKIES_COMMAND")
+        cookie_value = os.getenv("CONFLUENCE_COOKIE_VALUE")
 
         # Check for OAuth configuration
         oauth_config = get_oauth_config_from_env()
+        cookie_config = None
         auth_type = None
 
         # Use the shared utility function directly
@@ -96,6 +102,14 @@ class ConfluenceConfig:
         if oauth_config:
             # OAuth is available - could be full config or minimal config for user-provided tokens
             auth_type = "oauth"
+        elif cookie_file or cookies_command or cookie_value:
+            # Cookie-based authentication
+            auth_type = "cookie"
+            cookie_config = CookieConfig(
+                cookie_file=cookie_file,
+                cookies_command=cookies_command,
+                cookie_value=cookie_value
+            )
         elif is_cloud:
             if username and api_token:
                 auth_type = "basic"
@@ -109,7 +123,7 @@ class ConfluenceConfig:
                 # Allow basic auth for Server/DC too
                 auth_type = "basic"
             else:
-                error_msg = "Server/Data Center authentication requires CONFLUENCE_PERSONAL_TOKEN or CONFLUENCE_USERNAME and CONFLUENCE_API_TOKEN"
+                error_msg = "Server/Data Center authentication requires CONFLUENCE_PERSONAL_TOKEN, CONFLUENCE_USERNAME and CONFLUENCE_API_TOKEN, or CONFLUENCE_COOKIES_COMMAND/CONFLUENCE_COOKIE_VALUE"
                 raise ValueError(error_msg)
 
         # SSL verification (for Server/DC)
@@ -134,6 +148,7 @@ class ConfluenceConfig:
             api_token=api_token,
             personal_token=personal_token,
             oauth_config=oauth_config,
+            cookie_config=cookie_config,
             ssl_verify=ssl_verify,
             spaces_filter=spaces_filter,
             http_proxy=http_proxy,
@@ -181,6 +196,12 @@ class ConfluenceConfig:
 
             # Partial configuration is invalid
             logger.warning("Incomplete OAuth configuration detected")
+            return False
+        elif self.auth_type == "cookie":
+            # Cookie authentication requires either cookie_file, cookies_command, or cookie_value
+            if self.cookie_config:
+                return bool(self.cookie_config.cookie_file or self.cookie_config.cookies_command or self.cookie_config.cookie_value)
+            logger.warning("Cookie auth type specified but no cookie_config present")
             return False
         elif self.auth_type == "pat":
             return bool(self.personal_token)

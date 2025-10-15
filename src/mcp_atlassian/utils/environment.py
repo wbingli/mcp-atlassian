@@ -54,11 +54,16 @@ def get_available_services() -> dict[str, bool | None]:
         else:  # Server/Data Center non-OAuth
             if os.getenv("CONFLUENCE_PERSONAL_TOKEN") or (
                 os.getenv("CONFLUENCE_USERNAME") and os.getenv("CONFLUENCE_API_TOKEN")
-            ):
+            ) or os.getenv("CONFLUENCE_COOKIE_FILE") or os.getenv("CONFLUENCE_COOKIES_COMMAND") or os.getenv("CONFLUENCE_COOKIE_VALUE"):
                 confluence_is_setup = True
-                logger.info(
-                    "Using Confluence Server/Data Center authentication (PAT or Basic Auth)"
-                )
+                if os.getenv("CONFLUENCE_COOKIE_FILE") or os.getenv("CONFLUENCE_COOKIES_COMMAND") or os.getenv("CONFLUENCE_COOKIE_VALUE"):
+                    logger.info(
+                        "Using Confluence Server/Data Center Cookie authentication"
+                    )
+                else:
+                    logger.info(
+                        "Using Confluence Server/Data Center authentication (PAT or Basic Auth)"
+                    )
     elif os.getenv("ATLASSIAN_OAUTH_ENABLE", "").lower() in ("true", "1", "yes"):
         confluence_is_setup = True
         logger.info(
@@ -107,11 +112,16 @@ def get_available_services() -> dict[str, bool | None]:
         else:  # Server/Data Center non-OAuth
             if os.getenv("JIRA_PERSONAL_TOKEN") or (
                 os.getenv("JIRA_USERNAME") and os.getenv("JIRA_API_TOKEN")
-            ):
+            ) or os.getenv("JIRA_COOKIE_FILE") or os.getenv("JIRA_COOKIES_COMMAND") or os.getenv("JIRA_COOKIE_VALUE"):
                 jira_is_setup = True
-                logger.info(
-                    "Using Jira Server/Data Center authentication (PAT or Basic Auth)"
-                )
+                if os.getenv("JIRA_COOKIE_FILE") or os.getenv("JIRA_COOKIES_COMMAND") or os.getenv("JIRA_COOKIE_VALUE"):
+                    logger.info(
+                        "Using Jira Server/Data Center Cookie authentication"
+                    )
+                else:
+                    logger.info(
+                        "Using Jira Server/Data Center authentication (PAT or Basic Auth)"
+                    )
     elif os.getenv("ATLASSIAN_OAUTH_ENABLE", "").lower() in ("true", "1", "yes"):
         jira_is_setup = True
         logger.info(

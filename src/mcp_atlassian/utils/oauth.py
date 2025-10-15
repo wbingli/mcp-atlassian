@@ -474,6 +474,84 @@ class BYOAccessTokenOAuthConfig:
         return cls(cloud_id=cloud_id, access_token=access_token)
 
 
+@dataclass
+class CookieConfig:
+    """Cookie-based authentication configuration.
+
+    This class is used when authenticating with session cookies,
+    typically from a cookies CLI tool or browser session export.
+    Suitable for Server/Data Center instances or scenarios where
+    cookie-based authentication is required.
+    """
+
+    cookie_file: str | None = None  # Path to file containing cookie string (e.g., "/var/cookies/jira.cookie")
+    cookies_command: str | None = None  # Command to execute to get cookies (e.g., "cookies get jira.mycompany.com")
+    cookie_value: str | None = None  # Direct cookie value string
+
+    def get_cookies(self) -> str:
+        """Get the cookie value from file, command execution, or direct value.
+
+        Returns:
+            Cookie string to be used in the Cookie header
+
+        Raises:
+            ValueError: If no cookie source is configured or if reading/execution fails.
+        """
+        # Priority 1: Read from file
+        if self.cookie_file:
+            try:
+                with open(self.cookie_file, 'r') as f:
+                    cookie_value = f.read().strip()
+                if not cookie_value:
+                    error_msg = f"Cookie file is empty: {self.cookie_file}"
+                    raise ValueError(error_msg)
+                return cookie_value
+            except FileNotFoundError as e:
+                error_msg = f"Cookie file not found: {self.cookie_file}"
+                raise ValueError(error_msg) from e
+            except PermissionError as e:
+                error_msg = f"Permission denied reading cookie file: {self.cookie_file}"
+                raise ValueError(error_msg) from e
+            except Exception as e:
+                error_msg = f"Failed to read cookie file {self.cookie_file}: {e}"
+                raise ValueError(error_msg) from e
+
+        # Priority 2: Direct value
+        if self.cookie_value:
+            return self.cookie_value
+
+        # Priority 3: Execute command
+        if self.cookies_command:
+            import subprocess
+
+            try:
+                result = subprocess.run(
+                    self.cookies_command,
+                    shell=True,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                    timeout=10,
+                )
+                cookie_value = result.stdout.strip()
+                if not cookie_value:
+                    error_msg = f"Cookies command returned empty output: {self.cookies_command}"
+                    raise ValueError(error_msg)
+                return cookie_value
+            except subprocess.TimeoutExpired as e:
+                error_msg = f"Cookies command timed out: {self.cookies_command}"
+                raise ValueError(error_msg) from e
+            except subprocess.CalledProcessError as e:
+                error_msg = f"Cookies command failed with exit code {e.returncode}: {e.stderr}"
+                raise ValueError(error_msg) from e
+            except Exception as e:
+                error_msg = f"Failed to execute cookies command: {e}"
+                raise ValueError(error_msg) from e
+
+        error_msg = "No cookie source configured (file, value, or command)"
+        raise ValueError(error_msg)
+
+
 def get_oauth_config_from_env() -> OAuthConfig | BYOAccessTokenOAuthConfig | None:
     """Get the appropriate OAuth configuration from environment variables.
 

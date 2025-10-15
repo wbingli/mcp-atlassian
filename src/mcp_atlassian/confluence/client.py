@@ -56,6 +56,42 @@ class ConfluenceClient:
                 cloud=True,  # OAuth is only for Cloud
                 verify_ssl=self.config.ssl_verify,
             )
+        elif self.config.auth_type == "cookie":
+            if not self.config.cookie_config:
+                error_msg = "Cookie authentication requires a valid cookie_config"
+                raise ValueError(error_msg)
+
+            # Get the cookie value (either from command or direct value)
+            try:
+                cookie_string = self.config.cookie_config.get_cookies()
+            except ValueError as e:
+                error_msg = f"Failed to get cookies: {e}"
+                raise ValueError(error_msg) from e
+
+            # Create a session and set the cookies
+            session = Session()
+
+            # Parse the cookie string and add to session
+            # Cookie string format: "name1=value1; name2=value2; ..."
+            for cookie_part in cookie_string.split(';'):
+                cookie_part = cookie_part.strip()
+                if '=' in cookie_part:
+                    name, value = cookie_part.split('=', 1)
+                    session.cookies.set(name.strip(), value.strip())
+
+            logger.debug(
+                f"Initializing Confluence client with Cookie auth. "
+                f"URL: {self.config.url}, "
+                f"Cookies configured: {len(session.cookies)} cookie(s)"
+            )
+
+            # Initialize Confluence with the session
+            self.confluence = Confluence(
+                url=self.config.url,
+                session=session,
+                cloud=self.config.is_cloud,
+                verify_ssl=self.config.ssl_verify,
+            )
         elif self.config.auth_type == "pat":
             logger.debug(
                 f"Initializing Confluence client with Token (PAT) auth. "

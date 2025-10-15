@@ -40,7 +40,7 @@ https://github.com/user-attachments/assets/7fe9c488-ad0c-4876-9b54-120b666bb785
 
 ### 🔐 1. Authentication Setup
 
-MCP Atlassian supports three authentication methods:
+MCP Atlassian supports four authentication methods:
 
 #### A. API Token Authentication (Cloud) - **Recommended**
 
@@ -54,7 +54,25 @@ MCP Atlassian supports three authentication methods:
 2. Click **Create token**, name it, set expiry
 3. Copy the token immediately
 
-#### C. OAuth 2.0 Authentication (Cloud) - **Advanced**
+#### C. Cookie-Based Authentication (Server/Data Center) - **For Corporate Environments**
+
+> [!NOTE]
+> Cookie authentication is ideal for corporate environments where you already have session cookies from a browser or CLI tool.
+
+1. Ensure you have a tool or command to retrieve session cookies (e.g., a `cookies` CLI tool)
+2. Configure the environment variables to use your cookie command or provide cookies directly
+3. No additional token generation required - uses your existing authenticated session
+
+**Example with `cookies` CLI tool:**
+```bash
+# Test that your cookies command works
+cookies get jira.mycompany.com
+# Output: JSESSIONID=abc123; other=value
+
+# The MCP will execute this command automatically to fetch fresh cookies
+```
+
+#### D. OAuth 2.0 Authentication (Cloud) - **Advanced**
 
 > [!NOTE]
 > OAuth 2.0 is more complex to set up but provides enhanced security features. For most users, API Token authentication (Method A) is simpler and sufficient.
@@ -113,10 +131,31 @@ This option is useful in scenarios where OAuth credential management is centrali
 
 MCP Atlassian is distributed as a Docker image. This is the recommended way to run the server, especially for IDE integration. Ensure you have Docker installed.
 
+#### Option A: Using Pre-built Image (Recommended)
+
 ```bash
 # Pull Pre-built Image
 docker pull ghcr.io/sooperset/mcp-atlassian:latest
 ```
+
+#### Option B: Building from Source (For Development/Custom Changes)
+
+If you've made local changes or want to use the latest code:
+
+```bash
+# Navigate to the repository directory
+cd /path/to/mcp-atlassian
+
+# Build the Docker image locally
+docker build -t mcp-atlassian:local .
+
+# The build process will:
+# 1. Install dependencies using uv
+# 2. Copy your local source code
+# 3. Create a production-ready image
+```
+
+**Note:** Building typically takes 2-5 minutes depending on your machine.
 
 ## 🛠️ IDE Integration
 
@@ -140,6 +179,19 @@ There are two main approaches to configure the Docker container:
 > [!NOTE]
 > Common environment variables include:
 >
+> **Authentication:**
+> - `JIRA_USERNAME`, `JIRA_API_TOKEN`: Basic authentication for Jira Cloud
+> - `JIRA_PERSONAL_TOKEN`: Personal Access Token for Jira Server/Data Center
+> - `JIRA_COOKIE_FILE`: Path to file containing Jira cookies (e.g., "/var/cookies/jira.cookie")
+> - `JIRA_COOKIES_COMMAND`: Command to retrieve Jira session cookies (e.g., "cookies get jira.example.com")
+> - `JIRA_COOKIE_VALUE`: Direct cookie string for Jira authentication
+> - `CONFLUENCE_USERNAME`, `CONFLUENCE_API_TOKEN`: Basic authentication for Confluence Cloud
+> - `CONFLUENCE_PERSONAL_TOKEN`: Personal Access Token for Confluence Server/Data Center
+> - `CONFLUENCE_COOKIE_FILE`: Path to file containing Confluence cookies (e.g., "/var/cookies/confluence.cookie")
+> - `CONFLUENCE_COOKIES_COMMAND`: Command to retrieve Confluence session cookies
+> - `CONFLUENCE_COOKIE_VALUE`: Direct cookie string for Confluence authentication
+>
+> **Configuration:**
 > - `CONFLUENCE_SPACES_FILTER`: Filter by space keys (e.g., "DEV,TEAM,DOC")
 > - `JIRA_PROJECTS_FILTER`: Filter by project keys (e.g., "PROJ,DEV,SUPPORT")
 > - `READ_ONLY_MODE`: Set to "true" to disable write operations
@@ -182,6 +234,47 @@ There are two main approaches to configure the Docker container:
   }
 }
 ```
+
+<details>
+<summary>Using Locally Built Image</summary>
+
+If you've built the image locally (e.g., after making custom changes), simply replace the image name with your local tag:
+
+```json
+{
+  "mcpServers": {
+    "mcp-atlassian": {
+      "command": "docker",
+      "args": [
+        "run",
+        "-i",
+        "--rm",
+        "-e", "CONFLUENCE_URL",
+        "-e", "CONFLUENCE_USERNAME",
+        "-e", "CONFLUENCE_API_TOKEN",
+        "-e", "JIRA_URL",
+        "-e", "JIRA_USERNAME",
+        "-e", "JIRA_API_TOKEN",
+        "mcp-atlassian:local"
+      ],
+      "env": {
+        "CONFLUENCE_URL": "https://your-company.atlassian.net/wiki",
+        "CONFLUENCE_USERNAME": "your.email@company.com",
+        "CONFLUENCE_API_TOKEN": "your_confluence_api_token",
+        "JIRA_URL": "https://your-company.atlassian.net",
+        "JIRA_USERNAME": "your.email@company.com",
+        "JIRA_API_TOKEN": "your_jira_api_token"
+      }
+    }
+  }
+}
+```
+
+**Key Changes:**
+- Line with image name: Change `ghcr.io/sooperset/mcp-atlassian:latest` → `mcp-atlassian:local`
+- All other configuration remains the same
+
+</details>
 
 <details>
 <summary>Alternative: Using Environment File</summary>
@@ -242,6 +335,139 @@ For Server/Data Center deployments, use direct variable passing:
 
 > [!NOTE]
 > Set `CONFLUENCE_SSL_VERIFY` and `JIRA_SSL_VERIFY` to "false" only if you have self-signed certificates.
+
+</details>
+
+<details>
+<summary>Cookie-Based Authentication (Server/Data Center)</summary>
+
+For Server/Data Center deployments where you use cookie-based authentication with a CLI tool or browser cookies:
+
+**Method 1: Using a cookies command (Recommended):**
+```json
+{
+  "mcpServers": {
+    "mcp-atlassian": {
+      "command": "docker",
+      "args": [
+        "run",
+        "--rm",
+        "-i",
+        "-e", "CONFLUENCE_URL",
+        "-e", "CONFLUENCE_COOKIES_COMMAND",
+        "-e", "JIRA_URL",
+        "-e", "JIRA_COOKIES_COMMAND",
+        "ghcr.io/sooperset/mcp-atlassian:latest"
+      ],
+      "env": {
+        "CONFLUENCE_URL": "https://confluence.your-company.com",
+        "CONFLUENCE_COOKIES_COMMAND": "cookies get confluence.your-company.com",
+        "JIRA_URL": "https://jira.your-company.com",
+        "JIRA_COOKIES_COMMAND": "cookies get jira.your-company.com"
+      }
+    }
+  }
+}
+```
+
+**Method 2: Using direct cookie values:**
+```json
+{
+  "mcpServers": {
+    "mcp-atlassian": {
+      "command": "docker",
+      "args": [
+        "run",
+        "--rm",
+        "-i",
+        "-e", "CONFLUENCE_URL",
+        "-e", "CONFLUENCE_COOKIE_VALUE",
+        "-e", "JIRA_URL",
+        "-e", "JIRA_COOKIE_VALUE",
+        "ghcr.io/sooperset/mcp-atlassian:latest"
+      ],
+      "env": {
+        "CONFLUENCE_URL": "https://confluence.your-company.com",
+        "CONFLUENCE_COOKIE_VALUE": "JSESSIONID=abc123; Path=/; Secure",
+        "JIRA_URL": "https://jira.your-company.com",
+        "JIRA_COOKIE_VALUE": "JSESSIONID=xyz789; Path=/; Secure"
+      }
+    }
+  }
+}
+```
+
+**Method 3: Using cookie files with Docker volume mounts (Recommended for Docker):**
+
+> [!TIP]
+> This method is ideal when running in Docker containers where CLI tools like `cookies` aren't available inside the container. Store your cookies in files on the host and mount them into the container.
+
+```json
+{
+  "mcpServers": {
+    "mcp-atlassian": {
+      "command": "docker",
+      "args": [
+        "run",
+        "--rm",
+        "-i",
+        "-v", "${HOME}/.cookies:/var/cookies:ro",
+        "-e", "CONFLUENCE_URL",
+        "-e", "CONFLUENCE_COOKIE_FILE",
+        "-e", "JIRA_URL",
+        "-e", "JIRA_COOKIE_FILE",
+        "ghcr.io/sooperset/mcp-atlassian:latest"
+      ],
+      "env": {
+        "CONFLUENCE_URL": "https://confluence.your-company.com",
+        "CONFLUENCE_COOKIE_FILE": "/var/cookies/confluence.cookie",
+        "JIRA_URL": "https://jira.your-company.com",
+        "JIRA_COOKIE_FILE": "/var/cookies/jira.cookie"
+      }
+    }
+  }
+}
+```
+
+**Setting up cookie files:**
+```bash
+# Create cookies directory
+mkdir -p ~/.cookies
+
+# Save your cookies to files (using your cookies CLI tool)
+cookies get jira.your-company.com > ~/.cookies/jira.cookie
+cookies get confluence.your-company.com > ~/.cookies/confluence.cookie
+
+# Verify the files contain valid cookies
+cat ~/.cookies/jira.cookie
+# Output: JSESSIONID=abc123; other=value
+```
+
+**Environment Variables:**
+- `JIRA_COOKIE_FILE`: Path to file containing Jira cookies (inside container, e.g., `/var/cookies/jira.cookie`)
+- `JIRA_COOKIES_COMMAND`: Command to execute to retrieve Jira cookies (e.g., `cookies get jira.your-company.com`)
+- `JIRA_COOKIE_VALUE`: Direct cookie string for Jira (alternative to command/file)
+- `CONFLUENCE_COOKIE_FILE`: Path to file containing Confluence cookies (inside container)
+- `CONFLUENCE_COOKIES_COMMAND`: Command to execute to retrieve Confluence cookies
+- `CONFLUENCE_COOKIE_VALUE`: Direct cookie string for Confluence (alternative to command/file)
+
+**Cookie Source Priority:**
+1. **File** (`*_COOKIE_FILE`) - Read from mounted file (best for Docker)
+2. **Direct value** (`*_COOKIE_VALUE`) - Use provided string
+3. **Command** (`*_COOKIES_COMMAND`) - Execute command to get cookies
+
+> [!NOTE]
+> - The cookies command is executed each time the client initializes, ensuring fresh cookies
+> - Cookie format should be: `name1=value1; name2=value2`
+> - This method works with any tool that can output cookies in the standard format
+> - Ideal for environments where you have a corporate SSO with session cookies
+
+**Example with `cookies` CLI tool:**
+```bash
+# Test your cookies command
+curl -H "Cookie: $(cookies get jira.your-company.com)" \
+  "https://jira.your-company.com/rest/api/2/myself"
+```
 
 </details>
 
